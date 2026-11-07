@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
-import { Category } from "@/models/Category";
+import { ICategory } from "@/models/Category";
+import { Types } from "mongoose";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
 
-function serialize(c: Record<string, unknown>) {
-  return { id: (c._id as { toString(): string }).toString(), name: c.name, icon: c.icon };
+function serialize(c: ICategory & { _id: Types.ObjectId }) {
+  return { id: c._id.toString(), name: c.name, icon: c.icon };
 }
 
 const schema = z.object({

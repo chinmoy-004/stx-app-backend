@@ -1,4 +1,4 @@
-import mongoose, { Document, Schema, Types } from "mongoose";
+import mongoose, { Document, Model, Schema, Types } from "mongoose";
 
 export interface IOrderItem {
   productId: Types.ObjectId;
@@ -15,15 +15,9 @@ export interface IOrderHistory {
 }
 
 export type OrderStatus =
-  | "placed"
-  | "confirmed"
-  | "processing"
-  | "shipped"
-  | "out_for_delivery"
-  | "delivered"
-  | "cancelled"
-  | "return_requested"
-  | "returned";
+  | "placed" | "confirmed" | "processing" | "shipped"
+  | "out_for_delivery" | "delivered" | "cancelled"
+  | "return_requested" | "returned";
 
 export interface IOrder extends Document {
   userId: Types.ObjectId;
@@ -62,15 +56,8 @@ const OrderHistorySchema = new Schema<IOrderHistory>(
 );
 
 const ORDER_STATUSES = [
-  "placed",
-  "confirmed",
-  "processing",
-  "shipped",
-  "out_for_delivery",
-  "delivered",
-  "cancelled",
-  "return_requested",
-  "returned",
+  "placed","confirmed","processing","shipped",
+  "out_for_delivery","delivered","cancelled","return_requested","returned",
 ];
 
 const OrderSchema = new Schema<IOrder>(
@@ -93,4 +80,5 @@ const OrderSchema = new Schema<IOrder>(
   { timestamps: true }
 );
 
-export const Order = mongoose.models.Order ?? mongoose.model<IOrder>("Order", OrderSchema);
+export const Order: Model<IOrder> =
+  (mongoose.models.Order as Model<IOrder>) ?? mongoose.model<IOrder>("Order", OrderSchema);

@@ -1,4 +1,4 @@
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface ICoupon extends Document {
   code: string;
@@ -27,4 +27,5 @@ const CouponSchema = new Schema<ICoupon>(
   { timestamps: true }
 );
 
-export const Coupon = mongoose.models.Coupon ?? mongoose.model<ICoupon>("Coupon", CouponSchema);
+export const Coupon: Model<ICoupon> =
+  (mongoose.models.Coupon as Model<ICoupon>) ?? mongoose.model<ICoupon>("Coupon", CouponSchema);

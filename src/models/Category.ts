@@ -1,4 +1,4 @@
-import mongoose, { Document, Schema } from "mongoose";
+import mongoose, { Document, Model, Schema } from "mongoose";
 
 export interface ICategory extends Document {
   name: string;
@@ -15,4 +15,5 @@ const CategorySchema = new Schema<ICategory>(
   { timestamps: true }
 );
 
-export const Category = mongoose.models.Category ?? mongoose.model<ICategory>("Category", CategorySchema);
+export const Category: Model<ICategory> =
+  (mongoose.models.Category as Model<ICategory>) ?? mongoose.model<ICategory>("Category", CategorySchema);

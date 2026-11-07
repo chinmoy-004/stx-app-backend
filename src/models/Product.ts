@@ -1,4 +1,4 @@
-import mongoose, { Document, Schema, Types } from "mongoose";
+import mongoose, { Document, Model, Schema, Types } from "mongoose";
 
 export interface IVariant {
   name: string;
@@ -44,4 +44,5 @@ const ProductSchema = new Schema<IProduct>(
 
 ProductSchema.index({ name: "text", brand: "text", description: "text" });
 
-export const Product = mongoose.models.Product ?? mongoose.model<IProduct>("Product", ProductSchema);
+export const Product: Model<IProduct> =
+  (mongoose.models.Product as Model<IProduct>) ?? mongoose.model<IProduct>("Product", ProductSchema);
