@@ -3,11 +3,24 @@ import mongoose, { Document, Model, Schema, Types } from "mongoose";
 export interface IVariant {
   name: string;
   price: number;
+  stock: number;
+  sku: string;
+}
+
+export interface IVehicleCompatibility {
+  vehicleType: string;
+  brands: string[];
+  models: string[];
+  years: string[];
+  notes: string;
 }
 
 export interface IProduct extends Document {
   name: string;
+  slug: string;
+  sku: string;
   brand: string;
+  brandId: Types.ObjectId | null;
   description: string;
   categoryId: Types.ObjectId | null;
   price: number;
@@ -18,17 +31,41 @@ export interface IProduct extends Document {
   variants: IVariant[];
   stock: number;
   trending: boolean;
+  featured: boolean;
+  active: boolean;
+  specifications: Map<string, string>;
+  vehicleCompatibility: IVehicleCompatibility | null;
+  averageRating: number;
+  reviewCount: number;
+  tags: string[];
   createdAt: Date;
   updatedAt: Date;
 }
 
-const VariantSchema = new Schema<IVariant>({ name: String, price: Number }, { _id: false });
+const VariantSchema = new Schema<IVariant>(
+  { name: String, price: Number, stock: { type: Number, default: 0 }, sku: { type: String, default: "" } },
+  { _id: false }
+);
+
+const VehicleCompatSchema = new Schema<IVehicleCompatibility>(
+  {
+    vehicleType: { type: String, default: "" },
+    brands: [String],
+    models: [String],
+    years: [String],
+    notes: { type: String, default: "" },
+  },
+  { _id: false }
+);
 
 const ProductSchema = new Schema<IProduct>(
   {
     name: { type: String, required: true, trim: true, maxlength: 200 },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    sku: { type: String, default: "", maxlength: 60 },
     brand: { type: String, default: "", maxlength: 80 },
-    description: { type: String, default: "", maxlength: 5000 },
+    brandId: { type: Schema.Types.ObjectId, ref: "Brand", default: null },
+    description: { type: String, default: "", maxlength: 10000 },
     categoryId: { type: Schema.Types.ObjectId, ref: "Category", default: null },
     price: { type: Number, required: true, min: 0 },
     salePrice: { type: Number, default: null },
@@ -38,11 +75,22 @@ const ProductSchema = new Schema<IProduct>(
     variants: [VariantSchema],
     stock: { type: Number, default: 0, min: 0 },
     trending: { type: Boolean, default: false },
+    featured: { type: Boolean, default: false },
+    active: { type: Boolean, default: true },
+    specifications: { type: Map, of: String, default: {} },
+    vehicleCompatibility: { type: VehicleCompatSchema, default: null },
+    averageRating: { type: Number, default: 0 },
+    reviewCount: { type: Number, default: 0 },
+    tags: [{ type: String }],
   },
   { timestamps: true }
 );
 
-ProductSchema.index({ name: "text", brand: "text", description: "text" });
+ProductSchema.index({ name: "text", brand: "text", description: "text", tags: "text" });
+ProductSchema.index({ categoryId: 1 });
+ProductSchema.index({ brandId: 1 });
+ProductSchema.index({ trending: 1 });
+ProductSchema.index({ featured: 1 });
 
 export const Product: Model<IProduct> =
   (mongoose.models.Product as Model<IProduct>) ?? mongoose.model<IProduct>("Product", ProductSchema);
