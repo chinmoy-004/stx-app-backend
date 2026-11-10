@@ -1,7 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // All API routes are dynamic (hit MongoDB) — never prerender them
+  experimental: {
+    dynamicIO: false,
+  },
   typescript: {
-    // Type errors are checked locally; skip during Vercel build to deploy faster
     ignoreBuildErrors: true,
   },
   eslint: {

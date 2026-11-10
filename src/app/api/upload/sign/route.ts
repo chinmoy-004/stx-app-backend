@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { NextRequest } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
