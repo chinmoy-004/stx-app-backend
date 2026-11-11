@@ -1,16 +1,16 @@
+export const dynamic = "force-dynamic";
+
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { Category } from "@/models/Category";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
 
-function serialize(c: Record<string, unknown>) {
-  return { id: (c._id as { toString(): string }).toString(), name: c.name, icon: c.icon };
-}
-
 const schema = z.object({
   name: z.string().min(1).max(80).trim().optional(),
   icon: z.string().max(10).optional(),
+  image: z.string().nullable().optional(),
+  active: z.boolean().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
