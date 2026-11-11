@@ -14,23 +14,41 @@ function serialize(p: Record<string, unknown>) {
     categoryId: p.categoryId ? (p.categoryId as { toString(): string }).toString() : null,
     price: p.price, salePrice: p.salePrice, images: p.images,
     youtubeUrl: p.youtubeUrl, hasVariants: p.hasVariants, variants: p.variants,
-    stock: p.stock, trending: p.trending, createdAt: p.createdAt, updatedAt: p.updatedAt,
+    stock: p.stock, trending: p.trending, featured: (p as Record<string, unknown>).featured ?? false,
+    active: (p as Record<string, unknown>).active ?? true,
+    specifications: p.specifications ?? {},
+    sku: p.sku ?? "",
+    averageRating: p.averageRating ?? 0,
+    reviewCount: p.reviewCount ?? 0,
+    createdAt: p.createdAt, updatedAt: p.updatedAt,
   };
 }
 
 const createSchema = z.object({
   name: z.string().min(1).max(200).trim(),
+  slug: z.string().optional(),
+  sku: z.string().max(60).default(""),
   brand: z.string().max(80).default(""),
-  description: z.string().max(5000).default(""),
+  description: z.string().max(10000).default(""),
   categoryId: z.string().nullable().optional(),
   price: z.number().min(0),
   salePrice: z.number().min(0).nullable().optional(),
-  images: z.array(z.string().url()).max(20).default([]),
+  // Accept any strings as images (not just URLs — Cloudinary URLs are valid but internal URIs during upload aren't)
+  images: z.array(z.string()).max(20).default([]),
   youtubeUrl: z.string().max(200).default(""),
   hasVariants: z.boolean().default(false),
-  variants: z.array(z.object({ name: z.string().max(100), price: z.number().min(0) })).max(25).default([]),
+  variants: z.array(z.object({
+    name: z.string().max(100),
+    price: z.number().min(0),
+    stock: z.number().int().min(0).default(0),
+    sku: z.string().default(""),
+  })).max(25).default([]),
   stock: z.number().int().min(0).default(0),
   trending: z.boolean().default(false),
+  featured: z.boolean().default(false),
+  active: z.boolean().default(true),
+  specifications: z.record(z.string()).default({}),
+  tags: z.array(z.string()).default([]),
 });
 
 export async function GET(req: NextRequest) {
@@ -46,27 +64,50 @@ export async function GET(req: NextRequest) {
 
   await connectDB();
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const filter: Record<string, any> = {};
+  const filter: Record<string, unknown> = { active: { $ne: false } };
   if (q) filter.$text = { $search: q };
   if (category && /^[a-f\d]{24}$/i.test(category)) filter.categoryId = category;
 
   const [products, total] = await Promise.all([
-    Product.find(filter).sort(q ? { score: { $meta: "textScore" } } : { createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Product.find(filter)
+      .sort(q ? { score: { $meta: "textScore" } } : { createdAt: -1 })
+      .skip(skip).limit(limit).lean(),
     Product.countDocuments(filter),
   ]);
 
-  return Response.json({ products: products.map(serialize), total, page, limit });
+  return Response.json({ products: products.map(p => serialize(p as Record<string, unknown>)), total, page, limit });
 }
 
 export async function POST(req: NextRequest) {
   const auth = await getAuthUser(req);
   const err = requireAdmin(auth);
   if (err) return err;
+
   const body = await req.json().catch(() => ({}));
   const parsed = createSchema.safeParse(body);
-  if (!parsed.success) return Response.json({ error: parsed.error.errors[0]?.message }, { status: 400 });
+  if (!parsed.success) {
+    return Response.json({ error: parsed.error.errors[0]?.message ?? "Invalid input" }, { status: 400 });
+  }
+
   await connectDB();
-  const product = await Product.create(parsed.data);
-  return Response.json({ product: serialize(product.toObject()) }, { status: 201 });
+
+  // Auto-generate slug if not provided
+  const slug = parsed.data.slug?.trim() ||
+    parsed.data.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now();
+
+  try {
+    const product = await Product.create({ ...parsed.data, slug });
+    return Response.json({ product: serialize(product.toObject()) }, { status: 201 });
+  } catch (e: unknown) {
+    const msg = (e as Error).message ?? "Failed to create product";
+    // Handle duplicate slug
+    if (msg.includes("duplicate") || msg.includes("E11000")) {
+      const product = await Product.create({
+        ...parsed.data,
+        slug: slug + "-" + Math.random().toString(36).slice(2, 6),
+      });
+      return Response.json({ product: serialize(product.toObject()) }, { status: 201 });
+    }
+    return Response.json({ error: msg }, { status: 500 });
+  }
 }
