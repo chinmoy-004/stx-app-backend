@@ -6,11 +6,22 @@ import { connectDB } from "@/lib/db";
 import { Category } from "@/models/Category";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
 
+function serialize(c: Record<string, unknown>) {
+  return {
+    id: (c._id as { toString(): string }).toString(),
+    name: c.name, icon: c.icon,
+    image: c.image ?? null,
+    parentId: c.parentId ? (c.parentId as { toString(): string }).toString() : null,
+    slug: c.slug,
+  };
+}
+
 const schema = z.object({
   name: z.string().min(1).max(80).trim().optional(),
   icon: z.string().max(10).optional(),
   image: z.string().nullable().optional(),
   active: z.boolean().optional(),
+  order: z.number().int().optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
