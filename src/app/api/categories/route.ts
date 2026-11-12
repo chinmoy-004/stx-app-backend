@@ -5,6 +5,7 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { Category } from "@/models/Category";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
+import { syncCategoryToWebsite } from "@/lib/syncToWebsite";
 
 const schema = z.object({
   name: z.string().min(1).max(80).trim(),
@@ -41,6 +42,10 @@ export async function POST(req: NextRequest) {
   await connectDB();
   const slug = parsed.data.slug ?? parsed.data.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now();
   const cat = await Category.create({ ...parsed.data, slug });
+  // Sync to website
+  if (req.headers.get("x-sync-source") !== "website") {
+    syncCategoryToWebsite({ name: cat.name, slug: cat.slug, icon: cat.icon, image: cat.image }).catch(console.error);
+  }
   return Response.json({
     category: {
       id: cat._id.toString(), name: cat.name, icon: cat.icon,

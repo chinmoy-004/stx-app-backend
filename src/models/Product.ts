@@ -23,6 +23,7 @@ export interface IProduct extends Document {
   brandId: Types.ObjectId | null;
   description: string;
   categoryId: Types.ObjectId | null;
+  thumbnail: string;
   price: number;
   salePrice: number | null;
   images: string[];
@@ -67,6 +68,8 @@ const ProductSchema = new Schema<IProduct>(
     brandId: { type: Schema.Types.ObjectId, ref: "Brand", default: null },
     description: { type: String, default: "", maxlength: 10000 },
     categoryId: { type: Schema.Types.ObjectId, ref: "Category", default: null },
+    // thumbnail = main product image (maps to website's `image` field)
+    thumbnail: { type: String, default: "" },
     price: { type: Number, required: true, min: 0 },
     salePrice: { type: Number, default: null },
     images: [{ type: String }],

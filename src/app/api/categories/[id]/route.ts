@@ -5,6 +5,7 @@ import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { Category } from "@/models/Category";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
+import { syncCategoryToWebsite } from "@/lib/syncToWebsite";
 
 function serialize(c: Record<string, unknown>) {
   return {
@@ -34,6 +35,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   await connectDB();
   const cat = await Category.findByIdAndUpdate(params.id, { $set: parsed.data }, { new: true }).lean().catch(() => null);
   if (!cat) return Response.json({ error: "Category not found" }, { status: 404 });
+  // Sync to website
+  if (req.headers.get("x-sync-source") !== "website") {
+    const c = cat as Record<string, unknown>;
+    syncCategoryToWebsite({ name: c.name, slug: c.slug, icon: c.icon, image: c.image }).catch(console.error);
+  }
   return Response.json({ category: serialize(cat as Record<string, unknown>) });
 }
 

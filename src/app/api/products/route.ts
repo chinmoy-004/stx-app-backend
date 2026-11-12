@@ -6,12 +6,14 @@ import { connectDB } from "@/lib/db";
 import { Product } from "@/models/Product";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
 import { rateLimit, getIp } from "@/lib/ratelimit";
+import { syncProductToWebsite } from "@/lib/syncToWebsite";
 
 function serialize(p: Record<string, unknown>) {
   return {
     id: (p._id as { toString(): string }).toString(),
     name: p.name, brand: p.brand, description: p.description,
     categoryId: p.categoryId ? (p.categoryId as { toString(): string }).toString() : null,
+    thumbnail: (p as Record<string, unknown>).thumbnail ?? "",
     price: p.price, salePrice: p.salePrice, images: p.images,
     youtubeUrl: p.youtubeUrl, hasVariants: p.hasVariants, variants: p.variants,
     stock: p.stock, trending: p.trending, featured: (p as Record<string, unknown>).featured ?? false,
@@ -35,6 +37,7 @@ const createSchema = z.object({
   salePrice: z.number().min(0).nullable().optional(),
   // Accept any strings as images (not just URLs — Cloudinary URLs are valid but internal URIs during upload aren't)
   images: z.array(z.string()).max(20).default([]),
+  thumbnail: z.string().default(""),
   youtubeUrl: z.string().max(200).default(""),
   hasVariants: z.boolean().default(false),
   variants: z.array(z.object({
@@ -97,6 +100,10 @@ export async function POST(req: NextRequest) {
 
   try {
     const product = await Product.create({ ...parsed.data, slug });
+    // Sync to website (fire-and-forget, non-blocking, skip if came from website)
+    if (req.headers.get("x-sync-source") !== "website") {
+      syncProductToWebsite(serialize(product.toObject())).catch(console.error);
+    }
     return Response.json({ product: serialize(product.toObject()) }, { status: 201 });
   } catch (e: unknown) {
     const msg = (e as Error).message ?? "Failed to create product";
