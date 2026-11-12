@@ -53,6 +53,7 @@ const updateSchema = z.object({
   })).max(25).optional(),
   stock:          z.number().int().min(0).optional(),
   trending:       z.boolean().optional(),
+  isHeroProduct:  z.boolean().optional(),
   featured:       z.boolean().optional(),
   active:         z.boolean().optional(),
   specifications: z.record(z.string()).optional(),
