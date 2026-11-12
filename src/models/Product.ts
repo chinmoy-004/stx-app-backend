@@ -32,6 +32,7 @@ export interface IProduct extends Document {
   variants: IVariant[];
   stock: number;
   trending: boolean;
+  isHeroProduct: boolean;
   featured: boolean;
   active: boolean;
   specifications: Map<string, string>;
@@ -78,6 +79,7 @@ const ProductSchema = new Schema<IProduct>(
     variants: [VariantSchema],
     stock: { type: Number, default: 0, min: 0 },
     trending: { type: Boolean, default: false },
+    isHeroProduct: { type: Boolean, default: false },
     featured: { type: Boolean, default: false },
     active: { type: Boolean, default: true },
     specifications: { type: Map, of: String, default: {} },
