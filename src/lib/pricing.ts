@@ -1,5 +1,8 @@
-export const SHIPPING_THRESHOLD = 5000;
-export const SHIPPING_FEE = 200;
+// STX delivers FREE all over Bangladesh.
+// Product price = total price. No hidden charges.
+// If customer refuses delivery, they pay the courier's return fee directly to the delivery man.
+
+export const SHIPPING_FEE = 0; // Always free
 
 export type CartLine = {
   productId: string;
@@ -45,9 +48,8 @@ export function computeQuote(lines: CartLine[], coupon: CouponDoc | null): Quote
         couponMessage = `${coupon.value}% off`;
       } else if (coupon.type === "fixed") {
         discount = Math.min(coupon.value, subtotal);
-        couponMessage = `Rs ${coupon.value} off`;
+        couponMessage = `৳${coupon.value} off`;
       } else if (coupon.type === "bogo") {
-        // cheapest item free
         const cheapest = Math.min(...lines.map((l) => l.unitPrice));
         discount = Math.round(cheapest);
         couponMessage = "Cheapest item free!";
@@ -56,14 +58,13 @@ export function computeQuote(lines: CartLine[], coupon: CouponDoc | null): Quote
   }
 
   const afterDiscount = subtotal - discount;
-  const shippingFee = afterDiscount >= SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
-  const total = afterDiscount + shippingFee;
+  const total = afterDiscount; // shippingFee always 0
 
   return {
     lines,
     subtotal,
     discount,
-    shippingFee,
+    shippingFee: 0,
     total,
     couponCode: coupon ? coupon.code : null,
     couponMessage,
