@@ -35,6 +35,7 @@ export interface IProduct extends Document {
   isHeroProduct: boolean;
   featured: boolean;
   active: boolean;
+  salesCount: number;
   specifications: Map<string, string>;
   vehicleCompatibility: IVehicleCompatibility | null;
   averageRating: number;
@@ -82,6 +83,7 @@ const ProductSchema = new Schema<IProduct>(
     isHeroProduct: { type: Boolean, default: false },
     featured: { type: Boolean, default: false },
     active: { type: Boolean, default: true },
+    salesCount: { type: Number, default: 0 },
     specifications: { type: Map, of: String, default: {} },
     vehicleCompatibility: { type: VehicleCompatSchema, default: null },
     averageRating: { type: Number, default: 0 },

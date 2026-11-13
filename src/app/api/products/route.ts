@@ -24,6 +24,7 @@ function serialize(p: Record<string, unknown>) {
     sku: p.sku ?? "",
     averageRating: p.averageRating ?? 0,
     reviewCount: p.reviewCount ?? 0,
+    salesCount: (p as Record<string, unknown>).salesCount ?? 0,
     createdAt: p.createdAt, updatedAt: p.updatedAt,
   };
 }
@@ -62,21 +63,47 @@ export async function GET(req: NextRequest) {
     return Response.json({ error: "Too many requests" }, { status: 429 });
   }
   const { searchParams } = new URL(req.url);
-  const q = searchParams.get("q")?.trim() ?? "";
+  const q        = searchParams.get("q")?.trim() ?? "";
   const category = searchParams.get("category");
-  const page = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
-  const limit = Math.min(40, Math.max(1, parseInt(searchParams.get("limit") ?? "20", 10)));
-  const skip = (page - 1) * limit;
+  const brand    = searchParams.get("brand")?.trim();
+  const minPrice = parseFloat(searchParams.get("minPrice") ?? "");
+  const maxPrice = parseFloat(searchParams.get("maxPrice") ?? "");
+  const inStock  = searchParams.get("inStock");
+  const hasDiscount = searchParams.get("hasDiscount");
+  const sort     = searchParams.get("sort") ?? "newest";
+  const page     = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+  const limit    = Math.min(40, Math.max(1, parseInt(searchParams.get("limit") ?? "20", 10)));
+  const skip     = (page - 1) * limit;
 
   await connectDB();
 
   const filter: Record<string, unknown> = { active: { $ne: false } };
   if (q) filter.$text = { $search: q };
   if (category && /^[a-f\d]{24}$/i.test(category)) filter.categoryId = category;
+  if (brand) filter.brand = { $regex: brand, $options: "i" };
+  if (!isNaN(minPrice) || !isNaN(maxPrice)) {
+    filter.price = {
+      ...(!isNaN(minPrice) ? { $gte: minPrice } : {}),
+      ...(!isNaN(maxPrice) ? { $lte: maxPrice } : {}),
+    };
+  }
+  if (inStock === "true") filter.stock = { $gt: 0 };
+  if (hasDiscount === "true") filter.salePrice = { $ne: null, $gt: 0 };
+
+  // Sort
+  let sortObj: Record<string, unknown> = { createdAt: -1 };
+  if (q) sortObj = { score: { $meta: "textScore" }, createdAt: -1 };
+  else if (sort === "newest") sortObj = { createdAt: -1 };
+  else if (sort === "price_asc") sortObj = { price: 1 };
+  else if (sort === "price_desc") sortObj = { price: -1 };
+  else if (sort === "rating") sortObj = { averageRating: -1, reviewCount: -1 };
+  else if (sort === "trending") sortObj = { trending: -1, createdAt: -1 };
+  else if (sort === "featured") sortObj = { featured: -1, createdAt: -1 };
+  else if (sort === "best_selling") sortObj = { salesCount: -1, createdAt: -1 };
 
   const [products, total] = await Promise.all([
     Product.find(filter)
-      .sort(q ? { score: { $meta: "textScore" } } : { createdAt: -1 })
+      .sort(sortObj)
       .skip(skip).limit(limit).lean(),
     Product.countDocuments(filter),
   ]);

@@ -89,9 +89,11 @@ export async function POST(req: NextRequest) {
 
   const quote = computeQuote(lines, coupon as Parameters<typeof computeQuote>[1]);
 
-  // Decrement stock
+  // Decrement stock, increment salesCount
   for (const item of items) {
-    await Product.findByIdAndUpdate(item.productId, { $inc: { stock: -item.qty } });
+    await Product.findByIdAndUpdate(item.productId, {
+      $inc: { stock: -item.qty, salesCount: item.qty },
+    });
   }
 
   const order = await Order.create({
