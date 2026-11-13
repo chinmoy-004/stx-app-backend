@@ -8,6 +8,8 @@ import { Product } from "@/models/Product";
 import { Coupon } from "@/models/Coupon";
 import { getAuthUser, requireAuth } from "@/lib/auth";
 import { computeQuote, type CartLine } from "@/lib/pricing";
+import { sendOrderConfirmationEmail } from "@/lib/brevo";
+import { User } from "@/models/User";
 
 function serializeOrder(o: Record<string, unknown>) {
   return {
@@ -101,5 +103,30 @@ export async function POST(req: NextRequest) {
     history: [{ status: "placed", at: new Date() }],
   });
 
+  // Fire order confirmation email non-blocking (don't await — serverless safe)
+  fireOrderEmail(order._id.toString(), auth!.id, lines, quote, shippingAddress);
+
   return Response.json({ order: serializeOrder(order.toObject()) }, { status: 201 });
+}
+
+// send confirmation email non-blocking
+async function fireOrderEmail(orderId: string, userId: string, items: CartLine[], quote: ReturnType<typeof computeQuote>, shippingAddress: string): Promise<void> {
+  try {
+    const user = await User.findById(userId).lean();
+    if (!user) return;
+    await sendOrderConfirmationEmail({
+      to:              user.email,
+      name:            user.name,
+      orderId,
+      items,
+      subtotal:        quote.subtotal,
+      discount:        quote.discount,
+      shippingFee:     quote.shippingFee,
+      total:           quote.total,
+      shippingAddress,
+      paymentMethod:   "COD",
+    });
+  } catch (e) {
+    console.error("[order email]", e);
+  }
 }
