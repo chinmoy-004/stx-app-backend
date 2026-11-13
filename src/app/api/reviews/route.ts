@@ -15,6 +15,8 @@ const schema = z.object({
   body: z.string().max(2000).default(""),
 });
 
+import mongoose from "mongoose";
+
 // GET /api/reviews?productId=xxx&limit=10&skip=0
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -25,18 +27,26 @@ export async function GET(req: NextRequest) {
   const skip  = parseInt(searchParams.get("skip") ?? "0", 10);
 
   await connectDB();
-  const [reviews, total] = await Promise.all([
+
+  // Use ObjectId for aggregation so it matches the stored BSON type
+  let productOid: mongoose.Types.ObjectId | null = null;
+  try { productOid = new mongoose.Types.ObjectId(productId); } catch { /* not a valid OID, fall back to string */ }
+
+  const matchClause = productOid
+    ? { $or: [{ productId: productOid }, { productId }] }
+    : { productId };
+
+  const [reviews, total, dist] = await Promise.all([
     Review.find({ productId }).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     Review.countDocuments({ productId }),
+    Review.aggregate([
+      { $match: matchClause },
+      { $group: { _id: "$rating", count: { $sum: 1 } } },
+    ]),
   ]);
 
-  // Rating distribution
-  const dist = await Review.aggregate([
-    { $match: { productId: { $regex: productId } } },
-    { $group: { _id: "$rating", count: { $sum: 1 } } },
-  ]);
   const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  dist.forEach((d) => { distribution[d._id] = d.count; });
+  dist.forEach((d: { _id: number; count: number }) => { distribution[d._id] = d.count; });
 
   return Response.json({
     reviews: reviews.map((r) => ({
