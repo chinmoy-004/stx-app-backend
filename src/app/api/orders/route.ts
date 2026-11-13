@@ -19,6 +19,7 @@ function serializeOrder(o: Record<string, unknown>) {
     shippingFee: o.shippingFee, total: o.total, couponCode: o.couponCode,
     paymentMethod: o.paymentMethod, status: o.status,
     shippingName: o.shippingName, shippingPhone: o.shippingPhone,
+    shippingPhone2: (o as Record<string, unknown>).shippingPhone2 ?? "",
     shippingAddress: o.shippingAddress, note: o.note, history: o.history,
     createdAt: o.createdAt, updatedAt: o.updatedAt,
   };
@@ -32,7 +33,8 @@ const placeSchema = z.object({
   })).min(1),
   couponCode: z.string().max(30).nullable().optional(),
   shippingName: z.string().min(2).max(80).trim(),
-  shippingPhone: z.string().min(5).max(30).trim(),
+  shippingPhone: z.string().min(7).max(30).trim(),         // primary phone — required
+  shippingPhone2: z.string().max(30).trim().optional().default(""), // second phone — optional
   shippingAddress: z.string().min(8).max(300).trim(),
   note: z.string().max(300).default(""),
   paymentMethod: z.literal("COD").default("COD"),
@@ -57,7 +59,7 @@ export async function POST(req: NextRequest) {
   const parsed = placeSchema.safeParse(body);
   if (!parsed.success) return Response.json({ error: parsed.error.errors[0]?.message }, { status: 400 });
 
-  const { items, couponCode, shippingName, shippingPhone, shippingAddress, note } = parsed.data;
+  const { items, couponCode, shippingName, shippingPhone, shippingPhone2, shippingAddress, note } = parsed.data;
   await connectDB();
 
   // Build lines
@@ -99,7 +101,7 @@ export async function POST(req: NextRequest) {
     shippingFee: quote.shippingFee, total: quote.total,
     couponCode: quote.couponCode, paymentMethod: "COD",
     status: "placed",
-    shippingName, shippingPhone, shippingAddress, note,
+    shippingName, shippingPhone, shippingPhone2: shippingPhone2 ?? "", shippingAddress, note,
     history: [{ status: "placed", at: new Date() }],
   });
 

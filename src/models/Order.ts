@@ -31,6 +31,7 @@ export interface IOrder extends Document {
   status: OrderStatus;
   shippingName: string;
   shippingPhone: string;
+  shippingPhone2: string;
   shippingAddress: string;
   note: string;
   history: IOrderHistory[];
@@ -73,6 +74,7 @@ const OrderSchema = new Schema<IOrder>(
     status: { type: String, enum: ORDER_STATUSES, default: "placed" },
     shippingName: String,
     shippingPhone: String,
+    shippingPhone2: { type: String, default: "" },
     shippingAddress: String,
     note: { type: String, default: "" },
     history: [OrderHistorySchema],

@@ -1,5 +1,11 @@
 export const dynamic = "force-dynamic";
 
+/**
+ * POST /api/auth/register
+ * Body: { name, email, phone, password, otp }
+ * OTP is mandatory — user must have called /api/auth/verify-email first.
+ */
+
 import { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -14,6 +20,7 @@ const schema = z.object({
   email:    z.string().email().toLowerCase().trim(),
   phone:    z.string().max(30).optional().default(""),
   password: z.string().min(8).max(100),
+  otp:      z.string().length(6, "OTP must be exactly 6 digits"),
 });
 
 export async function POST(req: NextRequest) {
@@ -27,29 +34,60 @@ export async function POST(req: NextRequest) {
     return Response.json({ error: parsed.error.errors[0]?.message ?? "Invalid input" }, { status: 400 });
   }
 
-  const { name, email, phone, password } = parsed.data;
+  const { name, email, phone, password, otp } = parsed.data;
 
   // Disposable email check
   const domainErr = validateEmailDomain(email);
   if (domainErr) return Response.json({ error: domainErr }, { status: 400 });
 
   await connectDB();
-  const existing = await User.findOne({ email }).lean();
-  if (existing) return Response.json({ error: "Email already registered" }, { status: 409 });
 
-  const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.create({ name, email, phone, passwordHash });
-  const token = await signToken({ id: user._id.toString(), email: user.email, isAdmin: user.isAdmin });
+  const pending = await User.findOne({ email });
+
+  // Must have requested OTP first
+  if (!pending || !pending.resetOtp || !pending.resetOtpExpiry) {
+    return Response.json({ error: "Please request an OTP first by clicking 'Send OTP'." }, { status: 400 });
+  }
+
+  // Check expiry
+  if (new Date() > pending.resetOtpExpiry) {
+    return Response.json({ error: "OTP has expired. Please request a new one." }, { status: 400 });
+  }
+
+  // Verify OTP
+  const otpMatch = await bcrypt.compare(otp, pending.resetOtp);
+  if (!otpMatch) {
+    return Response.json({ error: "Incorrect OTP. Please check your email." }, { status: 400 });
+  }
+
+  // Check if already a full account
+  if (pending.passwordHash && pending.passwordHash.length > 10) {
+    return Response.json({ error: "Email already registered. Please sign in." }, { status: 409 });
+  }
+
+  // Complete the registration
+  pending.name           = name;
+  pending.phone          = phone;
+  pending.passwordHash   = await bcrypt.hash(password, 12);
+  pending.resetOtp       = "";
+  pending.resetOtpExpiry = null;
+  await pending.save();
+
+  const token = await signToken({
+    id:      pending._id.toString(),
+    email:   pending.email,
+    isAdmin: pending.isAdmin,
+  });
 
   return Response.json({
     token,
     user: {
-      id:      user._id.toString(),
-      name:    user.name,
-      email:   user.email,
-      phone:   user.phone,
-      address: user.address,
-      isAdmin: user.isAdmin,
+      id:      pending._id.toString(),
+      name:    pending.name,
+      email:   pending.email,
+      phone:   pending.phone,
+      address: pending.address,
+      isAdmin: pending.isAdmin,
     },
   }, { status: 201 });
 }
