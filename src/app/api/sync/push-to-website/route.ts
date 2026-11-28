@@ -55,9 +55,16 @@ export async function POST(req: NextRequest) {
       const variants = (p.variants as Array<{ name: string; price: number; stock: number }> ?? [])
         .map((v) => ({ size: v.name, price: v.price, stock: v.stock }));
 
+      // Auto-generate slug from name if missing (required by website)
+      const rawSlug = (p.slug as string) || "";
+      const productName = p.name as string;
+      const slug = rawSlug.trim() ||
+        productName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") +
+        "-" + (p._id as { toString(): string }).toString().slice(-6);
+
       await syncProductToWebsite({
-        name:            p.name as string,
-        slug:            p.slug as string,
+        name:            productName,
+        slug,
         thumbnail:       (p.thumbnail as string) ?? "",
         images:          (p.images as string[]) ?? [],
         youtubeUrl:      (p.youtubeUrl as string) ?? "",
