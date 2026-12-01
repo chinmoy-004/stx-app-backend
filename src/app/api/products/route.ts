@@ -6,25 +6,42 @@ import { connectDB } from "@/lib/db";
 import { Product } from "@/models/Product";
 import { getAuthUser, requireAdmin } from "@/lib/auth";
 import { rateLimit, getIp } from "@/lib/ratelimit";
-import { syncProductToWebsite } from "@/lib/syncToWebsite";
+import { syncProductToWebsite, buildWebsiteProductPayload } from "@/lib/syncToWebsite";
 
-function serialize(p: Record<string, unknown>) {
+// categoryId may be a raw ObjectId (unpopulated) or a populated category doc.
+function categoryRef(p: Record<string, any>): { categoryId: string | null; categorySlug: string | null } {
+  const c = p.categoryId;
+  if (!c) return { categoryId: null, categorySlug: null };
+  if (typeof c === "object") {
+    return {
+      categoryId: c._id ? c._id.toString() : null,
+      categorySlug: c.slug ?? null,
+    };
+  }
+  return { categoryId: c.toString(), categorySlug: null };
+}
+
+function serialize(p: Record<string, any>) {
+  const { categoryId, categorySlug } = categoryRef(p);
   return {
     id: (p._id as { toString(): string }).toString(),
     name: p.name, brand: p.brand, description: p.description,
-    categoryId: p.categoryId ? (p.categoryId as { toString(): string }).toString() : null,
-    thumbnail: (p as Record<string, unknown>).thumbnail ?? "",
+    categoryId,
+    thumbnail: p.thumbnail ?? "",
     price: p.price, salePrice: p.salePrice, images: p.images,
     youtubeUrl: p.youtubeUrl, hasVariants: p.hasVariants, variants: p.variants,
     stock: p.stock, trending: p.trending,
-    isHeroProduct: (p as Record<string, unknown>).isHeroProduct ?? false,
-    featured: (p as Record<string, unknown>).featured ?? false,
-    active: (p as Record<string, unknown>).active ?? true,
+    isHeroProduct: p.isHeroProduct ?? false,
+    featured: p.featured ?? false,
+    active: p.active ?? true,
     specifications: p.specifications ?? {},
     sku: p.sku ?? "",
     averageRating: p.averageRating ?? 0,
     reviewCount: p.reviewCount ?? 0,
-    salesCount: (p as Record<string, unknown>).salesCount ?? 0,
+    salesCount: p.salesCount ?? 0,
+    slug: p.slug ?? null,
+    categorySlug,
+    tags: p.tags ?? [],
     createdAt: p.createdAt, updatedAt: p.updatedAt,
   };
 }
@@ -77,7 +94,7 @@ export async function GET(req: NextRequest) {
 
   await connectDB();
 
-  const filter: Record<string, unknown> = { active: { $ne: false } };
+  const filter: Record<string, any> = { active: { $ne: false } };
   if (q) filter.$text = { $search: q };
   if (category && /^[a-f\d]{24}$/i.test(category)) filter.categoryId = category;
   if (brand) filter.brand = { $regex: brand, $options: "i" };
@@ -91,7 +108,7 @@ export async function GET(req: NextRequest) {
   if (hasDiscount === "true") filter.salePrice = { $ne: null, $gt: 0 };
 
   // Sort
-  let sortObj: Record<string, unknown> = { createdAt: -1 };
+  let sortObj: Record<string, 1 | -1 | { $meta: "textScore" }> = { createdAt: -1 };
   if (q) sortObj = { score: { $meta: "textScore" }, createdAt: -1 };
   else if (sort === "newest") sortObj = { createdAt: -1 };
   else if (sort === "price_asc") sortObj = { price: 1 };
@@ -104,7 +121,9 @@ export async function GET(req: NextRequest) {
   const [products, total] = await Promise.all([
     Product.find(filter)
       .sort(sortObj)
-      .skip(skip).limit(limit).lean(),
+      .skip(skip).limit(limit)
+      .populate("categoryId")
+      .lean(),
     Product.countDocuments(filter),
   ]);
 
@@ -128,13 +147,28 @@ export async function POST(req: NextRequest) {
   const slug = parsed.data.slug?.trim() ||
     parsed.data.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now();
 
+  const doSync = async (productId: any) => {
+    // Re-fetch with the category populated so the payload can carry categorySlug
+    const populated = await Product.findById(productId).populate("categoryId").lean();
+    if (!populated) return;
+    const payload = await buildWebsiteProductPayload(
+      populated as Record<string, any>,
+      (populated as Record<string, any>).categoryId ?? null
+    );
+    await syncProductToWebsite(payload);
+  };
+
   try {
     const product = await Product.create({ ...parsed.data, slug });
+    const populated = await Product.findById(product._id).populate("categoryId").lean();
     // Sync to website (fire-and-forget, non-blocking, skip if came from website)
     if (req.headers.get("x-sync-source") !== "website") {
-      syncProductToWebsite(serialize(product.toObject())).catch(console.error);
+      doSync(product._id).catch(console.error);
     }
-    return Response.json({ product: serialize(product.toObject()) }, { status: 201 });
+    return Response.json(
+      { product: serialize((populated ?? product.toObject()) as Record<string, any>) },
+      { status: 201 }
+    );
   } catch (e: unknown) {
     const msg = (e as Error).message ?? "Failed to create product";
     // Handle duplicate slug
@@ -143,7 +177,14 @@ export async function POST(req: NextRequest) {
         ...parsed.data,
         slug: slug + "-" + Math.random().toString(36).slice(2, 6),
       });
-      return Response.json({ product: serialize(product.toObject()) }, { status: 201 });
+      if (req.headers.get("x-sync-source") !== "website") {
+        doSync(product._id).catch(console.error);
+      }
+      const populated = await Product.findById(product._id).populate("categoryId").lean();
+      return Response.json(
+        { product: serialize((populated ?? product.toObject()) as Record<string, any>) },
+        { status: 201 }
+      );
     }
     return Response.json({ error: msg }, { status: 500 });
   }

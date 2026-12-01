@@ -64,7 +64,8 @@ const VehicleCompatSchema = new Schema<IVehicleCompatibility>(
 const ProductSchema = new Schema<IProduct>(
   {
     name: { type: String, required: true, trim: true, maxlength: 200 },
-    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // sparse: legacy docs created before slugs existed (null) must not collide on the unique index
+    slug: { type: String, index: true, unique: true, sparse: true, lowercase: true, trim: true },
     sku: { type: String, default: "", maxlength: 60 },
     brand: { type: String, default: "", maxlength: 80 },
     brandId: { type: Schema.Types.ObjectId, ref: "Brand", default: null },
@@ -98,6 +99,20 @@ ProductSchema.index({ categoryId: 1 });
 ProductSchema.index({ brandId: 1 });
 ProductSchema.index({ trending: 1 });
 ProductSchema.index({ featured: 1 });
+
+// Auto-generate a slug when missing (legacy docs / new docs without explicit slug).
+// Only runs when _id exists (it always does at save time for persisted docs).
+ProductSchema.pre("save", function (next) {
+  if (!this.slug && this._id) {
+    const base =
+      (this.name ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/(^-|-$)/g, "") || "product";
+    this.slug = `${base}-${this._id.toString().slice(-6)}`;
+  }
+  next();
+});
 
 export const Product: Model<IProduct> =
   (mongoose.models.Product as Model<IProduct>) ?? mongoose.model<IProduct>("Product", ProductSchema);

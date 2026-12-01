@@ -44,5 +44,5 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return Response.json({ error: parsed.error.errors[0]?.message }, { status: 400 });
   await connectDB();
   const coupon = await Coupon.create(parsed.data);
-  return Response.json({ coupon: serialize(coupon.toObject()) }, { status: 201 });
+  return Response.json({ coupon: serialize(coupon.toObject() as Record<string, any>) }, { status: 201 });
 }

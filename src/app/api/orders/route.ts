@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
   // Fire order confirmation email non-blocking (don't await — serverless safe)
   fireOrderEmail(order._id.toString(), auth!.id, lines, quote, shippingAddress);
 
-  return Response.json({ order: serializeOrder(order.toObject()) }, { status: 201 });
+  return Response.json({ order: serializeOrder(order.toObject() as Record<string, any>) }, { status: 201 });
 }
 
 // send confirmation email non-blocking

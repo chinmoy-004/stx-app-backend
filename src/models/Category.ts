@@ -5,6 +5,7 @@ export interface ICategory extends Document {
   slug: string;
   icon: string;
   image: string | null;
+  description: string;
   parentId: Types.ObjectId | null;
   active: boolean;
   order: number;
@@ -18,6 +19,7 @@ const CategorySchema = new Schema<ICategory>(
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     icon: { type: String, default: "📦" },
     image: { type: String, default: null },
+    description: { type: String, default: "", maxlength: 2000 },
     parentId: { type: Schema.Types.ObjectId, ref: "Category", default: null },
     active: { type: Boolean, default: true },
     order: { type: Number, default: 0 },

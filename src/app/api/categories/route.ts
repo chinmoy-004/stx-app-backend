@@ -12,6 +12,7 @@ const schema = z.object({
   slug: z.string().min(1).max(80).toLowerCase().trim().optional(),
   icon: z.string().max(10).default("📦"),
   image: z.string().nullable().optional(),
+  description: z.string().max(2000).default(""),
   parentId: z.string().nullable().optional(),
   active: z.boolean().default(true),
   order: z.number().int().default(0),
@@ -26,6 +27,7 @@ export async function GET() {
       name: c.name,
       icon: c.icon,
       image: c.image ?? null,
+      description: c.description ?? "",
       parentId: c.parentId ? c.parentId.toString() : null,
       slug: c.slug,
     })),
@@ -44,12 +46,18 @@ export async function POST(req: NextRequest) {
   const cat = await Category.create({ ...parsed.data, slug });
   // Sync to website
   if (req.headers.get("x-sync-source") !== "website") {
-    syncCategoryToWebsite({ name: cat.name, slug: cat.slug, icon: cat.icon, image: cat.image }).catch(console.error);
+    syncCategoryToWebsite({
+      name: cat.name,
+      slug: cat.slug,
+      description: cat.description ?? "",
+      image: cat.image ?? "",
+    }).catch(console.error);
   }
   return Response.json({
     category: {
       id: cat._id.toString(), name: cat.name, icon: cat.icon,
-      image: cat.image ?? null, parentId: cat.parentId ? cat.parentId.toString() : null, slug: cat.slug,
+      image: cat.image ?? null, description: cat.description ?? "",
+      parentId: cat.parentId ? cat.parentId.toString() : null, slug: cat.slug,
     },
   }, { status: 201 });
 }
