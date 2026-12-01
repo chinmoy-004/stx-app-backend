@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { connectDB } from "@/lib/db";
 import { Product } from "@/models/Product";
+import { Category } from "@/models/Category"; // ensure Category schema is registered for populate("categoryId")
 import { getAuthUser, requireAdmin } from "@/lib/auth";
 import { rateLimit, getIp } from "@/lib/ratelimit";
 import { syncProductToWebsite, buildWebsiteProductPayload } from "@/lib/syncToWebsite";
