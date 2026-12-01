@@ -24,6 +24,11 @@ function categoryRef(p: Record<string, any>): { categoryId: string | null; categ
 
 function serialize(p: Record<string, any>) {
   const { categoryId, categorySlug } = categoryRef(p);
+  // Handle specifications - convert Map to plain object if needed
+  const specifications = p.specifications instanceof Map
+    ? Object.fromEntries(p.specifications as Map<string, string>)
+    : (p.specifications ?? {});
+  
   return {
     id: (p._id as { toString(): string }).toString(),
     name: p.name, brand: p.brand, description: p.description,
@@ -35,7 +40,7 @@ function serialize(p: Record<string, any>) {
     isHeroProduct: p.isHeroProduct ?? false,
     featured: p.featured ?? false,
     active: p.active ?? true,
-    specifications: p.specifications ?? {},
+    specifications,
     sku: p.sku ?? "",
     averageRating: p.averageRating ?? 0,
     reviewCount: p.reviewCount ?? 0,
